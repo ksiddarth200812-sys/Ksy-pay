@@ -37,6 +37,8 @@ jobs:
           mp = "android/app/src/main/AndroidManifest.xml"
           m = open(mp).read()
           m = re.sub(r'android:label="[^"]*"', 'android:label="Ksy Pay"', m, count=1)
+          if "android.permission.INTERNET" not in m:
+              m = m.replace("<application", '<uses-permission android:name="android.permission.INTERNET" />\n    <application', 1)
           if "com.google.android.gms.ads.APPLICATION_ID" not in m:
               m = m.replace("</application>", f'\n        <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="{admob_id}" />\n    </application>')
           open(mp, "w").write(m)
@@ -66,6 +68,65 @@ jobs:
                   if "disable_lint_tasks" not in rb:
                       rb += '\n// disable_lint_tasks\nsubprojects { tasks.matching { it.name.contains("lint", ignoreCase = true) }.configureEach { enabled = false } }\n' if root_bp.endswith(".kts") else '\n// disable_lint_tasks\nsubprojects { tasks.matching { it.name.toLowerCase().contains("lint") }.configureEach { enabled = false } }\n'
                       open(root_bp, "w").write(rb)
+
+          safe_main = '''import 'package:firebase_auth/firebase_auth.dart';
+          import 'package:firebase_core/firebase_core.dart';
+          import 'package:flutter/material.dart';
+          import 'package:google_mobile_ads/google_mobile_ads.dart';
+          import 'screens/home_screen.dart';
+          import 'screens/login_screen.dart';
+
+          Future<void> main() async {
+            WidgetsFlutterBinding.ensureInitialized();
+            String? initError;
+            try {
+              await Firebase.initializeApp();
+            } catch (e) {
+              initError = 'Firebase error: $e';
+            }
+            try {
+              await MobileAds.instance.initialize();
+            } catch (e) {
+              debugPrint('AdMob init error: $e');
+            }
+            runApp(KsyPayApp(initError: initError));
+          }
+
+          class KsyPayApp extends StatelessWidget {
+            final String? initError;
+            const KsyPayApp({super.key, this.initError});
+
+            @override
+            Widget build(BuildContext context) {
+              return MaterialApp(
+                title: 'Ksy Pay',
+                debugShowCheckedModeBanner: false,
+                theme: ThemeData(colorSchemeSeed: Colors.indigo, useMaterial3: true),
+                home: initError != null
+                    ? Scaffold(
+                        body: Center(
+                          child: Padding(
+                            padding: const EdgeInsets.all(24),
+                            child: Text(initError!, textAlign: TextAlign.center),
+                          ),
+                        ),
+                      )
+                    : StreamBuilder<User?>(
+                        stream: FirebaseAuth.instance.authStateChanges(),
+                        builder: (context, snapshot) {
+                          if (snapshot.connectionState == ConnectionState.waiting) {
+                            return const Scaffold(body: Center(child: CircularProgressIndicator()));
+                          }
+                          if (snapshot.hasData) return const HomeScreen();
+                          return const LoginScreen();
+                        },
+                      ),
+              );
+            }
+          }
+          '''
+          import textwrap
+          open("lib/main.dart", "w").write(textwrap.dedent(safe_main))
           PY
       - run: flutter pub get
       - name: Build APK
