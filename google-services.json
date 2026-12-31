@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "656400527548",
+    "project_id": "ksy-coins",
+    "storage_bucket": "ksy-coins.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:656400527548:android:a50d0c20b5ea68db8a20b9",
+        "android_client_info": {
+          "package_name": "Com.ksycoin.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCJbqsO2JzfKRAqdmZmsgJl6uz4yS6vXNI"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
