@@ -1,0 +1,72 @@
+name: Build Ksy Pay APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Unzip & Configure Android Project
+        env:
+          ADMOB_APP_ID: ${{ secrets.ADMOB_APP_ID }}
+        run: |
+          unzip -o ksy_pay_cloud_build.zip
+          python3 - << 'PY'
+          import json, os, re, shutil, subprocess
+          gs = json.load(open("google-services.json"))
+          pkg = gs["client"][0]["client_info"]["android_client_info"]["package_name"]
+          parts = pkg.split(".")
+          org = ".".join(parts[:-1]) if len(parts) > 1 else "com.ksypay"
+          subprocess.run(["flutter", "create", ".", "--org", org, "--project-name", "ksy_pay", "--platforms", "android"], check=True)
+          shutil.copy("google-services.json", "android/app/google-services.json")
+          admob_id = os.environ.get("ADMOB_APP_ID", "").strip() or "ca-app-pub-3940256099942544~3347511713"
+          mp = "android/app/src/main/AndroidManifest.xml"
+          m = open(mp).read()
+          m = re.sub(r'android:label="[^"]*"', 'android:label="Ksy Pay"', m, count=1)
+          if "com.google.android.gms.ads.APPLICATION_ID" not in m:
+              m = m.replace("</application>", f'\n        <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="{admob_id}" />\n    </application>')
+          open(mp, "w").write(m)
+          for sp in ["android/settings.gradle.kts", "android/settings.gradle"]:
+              if os.path.exists(sp):
+                  s = open(sp).read()
+                  if "com.google.gms.google-services" not in s:
+                      line = '    id("com.google.gms.google-services") version "4.4.2" apply false\n' if sp.endswith(".kts") else '    id "com.google.gms.google-services" version "4.4.2" apply false\n'
+                      open(sp, "w").write(s.replace("plugins {", "plugins {\n" + line, 1))
+          for bp in ["android/app/build.gradle.kts", "android/app/build.gradle"]:
+              if os.path.exists(bp):
+                  b = open(bp).read()
+                  if "com.google.gms.google-services" not in b:
+                      line = '    id("com.google.gms.google-services")\n' if bp.endswith(".kts") else '    id "com.google.gms.google-services"\n'
+                      b = b.replace("plugins {", "plugins {\n" + line, 1)
+                  b = re.sub(r'applicationId\s*=\s*"[^"]*"', f'applicationId = "{pkg}"', b)
+                  b = re.sub(r'applicationId\s+"[^"]*"', f'applicationId "{pkg}"', b)
+                  b = re.sub(r'minSdk\s*=\s*[^\n]+', 'minSdk = 23', b)
+                  b = re.sub(r'minSdkVersion\s+[^\n]+', 'minSdkVersion 23', b)
+                  open(bp, "w").write(b)
+          PY
+      - run: flutter pub get
+      - name: Build APK
+        env:
+          ADMOB_REWARDED_ID: ${{ secrets.ADMOB_REWARDED_ID }}
+        run: |
+          if [ -n "$ADMOB_REWARDED_ID" ]; then
+            flutter build apk --release --dart-define=ADMOB_REWARDED_ID="$ADMOB_REWARDED_ID"
+          else
+            flutter build apk --release
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ksy-pay-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+
