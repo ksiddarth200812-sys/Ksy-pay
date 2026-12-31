@@ -23,31 +23,53 @@ jobs:
         run: |
           unzip -o ksy_pay_cloud_build.zip
           python3 - << 'PY'
-          import json, os, re, shutil, subprocess
+          import glob, json, os, re, shutil, subprocess, textwrap
+
           ps = open("pubspec.yaml").read()
           ps = re.sub(r'google_mobile_ads:\s*\S+', 'google_mobile_ads: ^9.3.0', ps)
           open("pubspec.yaml", "w").write(ps)
+
           gs = json.load(open("google-services.json"))
           pkg = gs["client"][0]["client_info"]["android_client_info"]["package_name"]
           parts = pkg.split(".")
           org = ".".join(parts[:-1]) if len(parts) > 1 else "com.ksypay"
-          subprocess.run(["flutter", "create", ".", "--org", org, "--project-name", "ksy_pay", "--platforms", "android"], check=True)
+
+          subprocess.run([
+              "flutter", "create", ".",
+              "--org", org,
+              "--project-name", "ksy_pay",
+              "--platforms", "android"
+          ], check=True)
           shutil.copy("google-services.json", "android/app/google-services.json")
+
+          # Find exact MainActivity package name so Android never crashes on launch
+          main_act_files = glob.glob("android/app/src/main/kotlin/**/MainActivity.*", recursive=True) + glob.glob("android/app/src/main/java/**/MainActivity.*", recursive=True)
+          full_main_act = ".MainActivity"
+          if main_act_files:
+              src = open(main_act_files[0]).read()
+              pm = re.search(r'^\s*package\s+([a-zA-Z0-9_.]+)', src, re.MULTILINE)
+              if pm:
+                  full_main_act = pm.group(1) + ".MainActivity"
+          print("Using MainActivity:", full_main_act, "| applicationId:", pkg)
+
           admob_id = os.environ.get("ADMOB_APP_ID", "").strip() or "ca-app-pub-3940256099942544~3347511713"
           mp = "android/app/src/main/AndroidManifest.xml"
           m = open(mp).read()
           m = re.sub(r'android:label="[^"]*"', 'android:label="Ksy Pay"', m, count=1)
+          m = re.sub(r'android:name="\.MainActivity"', f'android:name="{full_main_act}"', m)
           if "android.permission.INTERNET" not in m:
               m = m.replace("<application", '<uses-permission android:name="android.permission.INTERNET" />\n    <application', 1)
           if "com.google.android.gms.ads.APPLICATION_ID" not in m:
               m = m.replace("</application>", f'\n        <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="{admob_id}" />\n    </application>')
           open(mp, "w").write(m)
+
           for sp in ["android/settings.gradle.kts", "android/settings.gradle"]:
               if os.path.exists(sp):
                   s = open(sp).read()
                   if "com.google.gms.google-services" not in s:
                       line = '    id("com.google.gms.google-services") version "4.4.2" apply false\n' if sp.endswith(".kts") else '    id "com.google.gms.google-services" version "4.4.2" apply false\n'
                       open(sp, "w").write(s.replace("plugins {", "plugins {\n" + line, 1))
+
           for bp in ["android/app/build.gradle.kts", "android/app/build.gradle"]:
               if os.path.exists(bp):
                   b = open(bp).read()
@@ -62,6 +84,7 @@ jobs:
                       lint_cfg = "    lint { checkReleaseBuilds = false; abortOnError = false }\n" if bp.endswith(".kts") else "    lint { checkReleaseBuilds false; abortOnError false }\n"
                       b = b.replace("android {", "android {\n" + lint_cfg, 1)
                   open(bp, "w").write(b)
+
           for root_bp in ["android/build.gradle.kts", "android/build.gradle"]:
               if os.path.exists(root_bp):
                   rb = open(root_bp).read()
@@ -125,7 +148,6 @@ jobs:
             }
           }
           '''
-          import textwrap
           open("lib/main.dart", "w").write(textwrap.dedent(safe_main))
           PY
       - run: flutter pub get
