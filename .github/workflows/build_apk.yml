@@ -24,6 +24,9 @@ jobs:
           unzip -o ksy_pay_cloud_build.zip
           python3 - << 'PY'
           import json, os, re, shutil, subprocess
+          ps = open("pubspec.yaml").read()
+          ps = re.sub(r'google_mobile_ads:\s*\S+', 'google_mobile_ads: ^9.3.0', ps)
+          open("pubspec.yaml", "w").write(ps)
           gs = json.load(open("google-services.json"))
           pkg = gs["client"][0]["client_info"]["android_client_info"]["package_name"]
           parts = pkg.split(".")
@@ -69,4 +72,3 @@ jobs:
         with:
           name: ksy-pay-apk
           path: build/app/outputs/flutter-apk/app-release.apk
-
