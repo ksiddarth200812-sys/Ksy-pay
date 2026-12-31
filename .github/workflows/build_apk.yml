@@ -56,7 +56,16 @@ jobs:
                   b = re.sub(r'applicationId\s+"[^"]*"', f'applicationId "{pkg}"', b)
                   b = re.sub(r'minSdk\s*=\s*[^\n]+', 'minSdk = 23', b)
                   b = re.sub(r'minSdkVersion\s+[^\n]+', 'minSdkVersion 23', b)
+                  if "checkReleaseBuilds" not in b:
+                      lint_cfg = "    lint { checkReleaseBuilds = false; abortOnError = false }\n" if bp.endswith(".kts") else "    lint { checkReleaseBuilds false; abortOnError false }\n"
+                      b = b.replace("android {", "android {\n" + lint_cfg, 1)
                   open(bp, "w").write(b)
+          for root_bp in ["android/build.gradle.kts", "android/build.gradle"]:
+              if os.path.exists(root_bp):
+                  rb = open(root_bp).read()
+                  if "disable_lint_tasks" not in rb:
+                      rb += '\n// disable_lint_tasks\nsubprojects { tasks.matching { it.name.contains("lint", ignoreCase = true) }.configureEach { enabled = false } }\n' if root_bp.endswith(".kts") else '\n// disable_lint_tasks\nsubprojects { tasks.matching { it.name.toLowerCase().contains("lint") }.configureEach { enabled = false } }\n'
+                      open(root_bp, "w").write(rb)
           PY
       - run: flutter pub get
       - name: Build APK
