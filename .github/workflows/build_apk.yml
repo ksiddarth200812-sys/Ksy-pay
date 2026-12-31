@@ -42,7 +42,16 @@ jobs:
           ], check=True)
           shutil.copy("google-services.json", "android/app/google-services.json")
 
-          # Find exact MainActivity package name so Android never crashes on launch
+          # FIX: Keep WorkManager database constructor so google_mobile_ads doesn't crash on launch in release builds
+          proguard_path = "android/app/proguard-rules.pro"
+          proguard_rules = (
+              "-keep class androidx.work.impl.WorkDatabase_Impl { <init>(); }\n"
+              "-keep class androidx.work.impl.** { *; }\n"
+              "-dontwarn androidx.work.impl.**\n"
+          )
+          open(proguard_path, "w").write(proguard_rules)
+
+          # Find exact MainActivity package name
           main_act_files = glob.glob("android/app/src/main/kotlin/**/MainActivity.*", recursive=True) + glob.glob("android/app/src/main/java/**/MainActivity.*", recursive=True)
           full_main_act = ".MainActivity"
           if main_act_files:
@@ -50,7 +59,6 @@ jobs:
               pm = re.search(r'^\s*package\s+([a-zA-Z0-9_.]+)', src, re.MULTILINE)
               if pm:
                   full_main_act = pm.group(1) + ".MainActivity"
-          print("Using MainActivity:", full_main_act, "| applicationId:", pkg)
 
           admob_id = os.environ.get("ADMOB_APP_ID", "").strip() or "ca-app-pub-3940256099942544~3347511713"
           mp = "android/app/src/main/AndroidManifest.xml"
