@@ -19,7 +19,7 @@ jobs:
           cache: true
       - name: Unzip & Configure Android Project
         env:
-          ADMOB_APP_ID: ${{ secrets.ADMOB_APP_ID }}
+          ADMOB_APP_ID: ca-app-pub-2691623178910362~8384249137
         run: |
           unzip -o ksy_pay_cloud_build.zip
           python3 - << 'PY'
@@ -42,16 +42,13 @@ jobs:
           ], check=True)
           shutil.copy("google-services.json", "android/app/google-services.json")
 
-          # FIX: Keep WorkManager database constructor so google_mobile_ads doesn't crash on launch in release builds
-          proguard_path = "android/app/proguard-rules.pro"
           proguard_rules = (
               "-keep class androidx.work.impl.WorkDatabase_Impl { <init>(); }\n"
               "-keep class androidx.work.impl.** { *; }\n"
               "-dontwarn androidx.work.impl.**\n"
           )
-          open(proguard_path, "w").write(proguard_rules)
+          open("android/app/proguard-rules.pro", "w").write(proguard_rules)
 
-          # Find exact MainActivity package name
           main_act_files = glob.glob("android/app/src/main/kotlin/**/MainActivity.*", recursive=True) + glob.glob("android/app/src/main/java/**/MainActivity.*", recursive=True)
           full_main_act = ".MainActivity"
           if main_act_files:
@@ -60,7 +57,7 @@ jobs:
               if pm:
                   full_main_act = pm.group(1) + ".MainActivity"
 
-          admob_id = os.environ.get("ADMOB_APP_ID", "").strip() or "ca-app-pub-3940256099942544~3347511713"
+          admob_id = os.environ.get("ADMOB_APP_ID", "").strip()
           mp = "android/app/src/main/AndroidManifest.xml"
           m = open(mp).read()
           m = re.sub(r'android:label="[^"]*"', 'android:label="Ksy Pay"', m, count=1)
@@ -159,15 +156,8 @@ jobs:
           open("lib/main.dart", "w").write(textwrap.dedent(safe_main))
           PY
       - run: flutter pub get
-      - name: Build APK
-        env:
-          ADMOB_REWARDED_ID: ${{ secrets.ADMOB_REWARDED_ID }}
-        run: |
-          if [ -n "$ADMOB_REWARDED_ID" ]; then
-            flutter build apk --release --dart-define=ADMOB_REWARDED_ID="$ADMOB_REWARDED_ID"
-          else
-            flutter build apk --release
-          fi
+      - name: Build APK with Live AdMob ID
+        run: flutter build apk --release --dart-define=ADMOB_REWARDED_ID="ca-app-pub-2691623178910362/5330088263"
       - uses: actions/upload-artifact@v4
         with:
           name: ksy-pay-apk
